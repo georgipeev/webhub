@@ -688,7 +688,7 @@ def render_landing_page(apps: list[DiscoveredApp]) -> str:
         <h1>Stony Ln Labs</h1>
       </div>
       <p class="subtitle">
-        Handcrafted games, brain trainers, and weekend software experiments built by our family.
+        Handcrafted games, brain trainers, and weekend software experiments built by the Peev family.
       </p>
       <div class="live-summary">
         <span class="pulse-dot"></span>
