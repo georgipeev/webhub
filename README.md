@@ -13,6 +13,7 @@ Auto-discovering FastAPI hub that scans subdirectories (both from the current wo
      "description": "What this creation does.",
      "author": "Your Name",
      "icon": "✨",
+     "banner": "card_banner.jpg",
      "accent": "#a855f7",
      "entry": "server.py",
      "app_attr": "app"

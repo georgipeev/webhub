@@ -18,11 +18,12 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 import uvicorn
 
 HERE = Path(__file__).resolve().parent
 SKIP_DIRS = {".git", ".venv", "venv", "env", "__pycache__", "node_modules"}
+ALLOWED_BANNER_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".svg", ".gif"}
 
 
 @dataclass
@@ -33,6 +34,7 @@ class DiscoveredApp:
     author: str
     icon: str
     accent: str
+    banner_path: Path | None
     directory: Path
     asgi_app: Any
 
@@ -40,6 +42,21 @@ class DiscoveredApp:
 def _sanitize_slug(raw: str, fallback: str) -> str:
     cleaned = re.sub(r"[^a-zA-Z0-9_-]+", "-", raw.strip().strip("/")).strip("-").lower()
     return cleaned or re.sub(r"[^a-zA-Z0-9_-]+", "-", fallback.lower()).strip("-") or "app"
+
+
+def _resolve_banner(app_dir: Path, meta: dict[str, Any]) -> Path | None:
+    raw = meta.get("banner") or meta.get("graphic") or meta.get("thumbnail")
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    candidate = (app_dir / raw.strip()).resolve()
+    try:
+        if not candidate.is_relative_to(app_dir):
+            return None
+    except ValueError:
+        return None
+    if candidate.is_file() and candidate.suffix.lower() in ALLOWED_BANNER_EXTS:
+        return candidate
+    return None
 
 
 def _sanitize_accent(raw: Any) -> str:
@@ -134,6 +151,7 @@ def discover_apps() -> list[DiscoveredApp]:
                     continue
 
                 used_slugs.add(slug)
+                banner_path = _resolve_banner(resolved_child, meta)
                 apps.append(
                     DiscoveredApp(
                         slug=slug,
@@ -142,6 +160,7 @@ def discover_apps() -> list[DiscoveredApp]:
                         author=str(meta.get("author") or "Stony Ln Labs"),
                         icon=str(meta.get("icon") or "🚀"),
                         accent=_sanitize_accent(meta.get("accent")),
+                        banner_path=banner_path,
                         directory=resolved_child,
                         asgi_app=sub_app,
                     )
@@ -165,26 +184,43 @@ def render_landing_page(apps: list[DiscoveredApp]) -> str:
         author_esc = html.escape(app_item.author)
         icon_esc = html.escape(app_item.icon)
         accent_esc = html.escape(app_item.accent)
+        if app_item.banner_path is not None:
+            banner_markup = f"""
+              <div class="card-banner">
+                <img src="/_hub/banners/{slug_esc}" alt="{title_esc} artwork" loading="lazy" />
+                <div class="banner-fade"></div>
+                <div class="banner-overlay">
+                  <div class="icon-badge" aria-hidden="true">{icon_esc}</div>
+                  <div class="status-pill"><span class="pulse-dot"></span>Live</div>
+                </div>
+              </div>
+            """
+        else:
+            banner_markup = f"""
+              <div class="card-top">
+                <div class="icon-badge" aria-hidden="true">{icon_esc}</div>
+                <div class="status-pill"><span class="pulse-dot"></span>Live</div>
+              </div>
+            """
 
         cards_html_parts.append(
             f"""
             <a class="app-card" href="/{slug_esc}/" style="--accent: {accent_esc};">
               <div class="card-glow"></div>
-              <div class="card-top">
-                <div class="icon-badge" aria-hidden="true">{icon_esc}</div>
-                <div class="status-pill"><span class="pulse-dot"></span>Live</div>
-              </div>
-              <div class="card-body">
-                <h2>{title_esc}</h2>
-                <div class="author-row">
-                  <span class="author-chip">by <strong>{author_esc}</strong></span>
-                  <span class="route-chip">/{slug_esc}/</span>
+              {banner_markup}
+              <div class="card-content">
+                <div class="card-body">
+                  <h2>{title_esc}</h2>
+                  <div class="author-row">
+                    <span class="author-chip">by <strong>{author_esc}</strong></span>
+                    <span class="route-chip">/{slug_esc}/</span>
+                  </div>
+                  <p>{desc_esc}</p>
                 </div>
-                <p>{desc_esc}</p>
-              </div>
-              <div class="card-footer">
-                <span class="launch-text">Launch Creation</span>
-                <span class="launch-arrow" aria-hidden="true">→</span>
+                <div class="card-footer">
+                  <span class="launch-text">Launch Creation</span>
+                  <span class="launch-arrow" aria-hidden="true">→</span>
+                </div>
               </div>
             </a>
             """
@@ -394,7 +430,7 @@ def render_landing_page(apps: list[DiscoveredApp]) -> str:
       background: var(--card-bg);
       border: 1px solid var(--card-border);
       border-radius: 22px;
-      padding: 26px;
+      padding: 0;
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       box-shadow: 0 18px 45px rgba(0, 0, 0, 0.36);
@@ -406,12 +442,12 @@ def render_landing_page(apps: list[DiscoveredApp]) -> str:
       content: "";
       position: absolute;
       top: 0;
-      left: 24px;
-      right: 24px;
+      left: 0;
+      right: 0;
       height: 3px;
-      border-radius: 0 0 4px 4px;
       background: var(--accent);
-      opacity: 0.78;
+      opacity: 0.88;
+      z-index: 3;
     }}
 
     .card-glow {{
@@ -421,6 +457,7 @@ def render_landing_page(apps: list[DiscoveredApp]) -> str:
       opacity: 0.65;
       pointer-events: none;
       transition: opacity 0.2s ease;
+      z-index: 2;
     }}
 
     .app-card:hover {{
@@ -433,12 +470,68 @@ def render_landing_page(apps: list[DiscoveredApp]) -> str:
       opacity: 1;
     }}
 
+    .card-banner {{
+      position: relative;
+      height: 200px;
+      overflow: hidden;
+      background: #0a1220;
+    }}
+
+    .card-banner img {{
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+      transition: transform 0.35s ease;
+    }}
+
+    .app-card:hover .card-banner img {{
+      transform: scale(1.045);
+    }}
+
+    .banner-fade {{
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        to bottom,
+        rgba(8, 15, 28, 0.15) 0%,
+        rgba(8, 15, 28, 0.18) 45%,
+        rgba(13, 22, 38, 0.94) 100%
+      );
+      pointer-events: none;
+    }}
+
+    .banner-overlay {{
+      position: absolute;
+      inset: 14px 18px 12px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      z-index: 2;
+    }}
+
+    .banner-overlay .status-pill {{
+      align-self: flex-start;
+      background: rgba(10, 20, 32, 0.78);
+      backdrop-filter: blur(8px);
+    }}
+
     .card-top {{
       position: relative;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 18px;
+      padding: 24px 26px 0;
+    }}
+
+    .card-content {{
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      padding: 18px 26px 24px;
+      z-index: 2;
     }}
 
     .icon-badge {{
@@ -567,7 +660,8 @@ def render_landing_page(apps: list[DiscoveredApp]) -> str:
 
     @media (max-width: 540px) {{
       .page {{ padding: 34px 16px 28px; }}
-      .app-card {{ padding: 20px; }}
+      .card-banner {{ height: 170px; }}
+      .card-content {{ padding: 16px 20px 20px; }}
     }}
   </style>
 </head>
@@ -643,6 +737,7 @@ def create_hub() -> tuple[FastAPI, list[DiscoveredApp]]:
                         "description": a.description,
                         "author": a.author,
                         "icon": a.icon,
+                        "banner_url": f"/_hub/banners/{a.slug}" if a.banner_path else None,
                         "accent": a.accent,
                     }
                     for a in apps
@@ -653,6 +748,14 @@ def create_hub() -> tuple[FastAPI, list[DiscoveredApp]]:
 
     for item in apps:
         slug = item.slug
+
+        if item.banner_path is not None:
+            banner_file = item.banner_path
+
+            async def _serve_banner(path: Path = banner_file):
+                return FileResponse(str(path))
+
+            hub_app.add_api_route(f"/_hub/banners/{slug}", _serve_banner, methods=["GET"])
 
         async def _redirect_to_slash(request: Request, target_slug: str = slug):
             qs = request.url.query
