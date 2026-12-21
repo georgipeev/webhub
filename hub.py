@@ -237,6 +237,7 @@ def render_landing_page(apps: list[DiscoveredApp]) -> str:
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="google-site-verification" content="AnlA6vzDW6G1EEuG89iTLGpsJLrFL2f9xWguS0PoGNI" />
   <title>Stony Ln Labs — Family Web Creations</title>
   <style>
     :root {{
