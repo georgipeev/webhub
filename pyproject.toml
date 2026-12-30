@@ -3,7 +3,7 @@ name = "webhub"
 version = "0.1.0"
 description = "Stony Ln Labs multi-app web hub that auto-discovers and mounts sibling FastAPI apps."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",
     "uvicorn>=0.30.0",
