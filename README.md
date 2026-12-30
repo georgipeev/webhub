@@ -24,8 +24,11 @@ Auto-discovering FastAPI hub that scans subdirectories (both from the current wo
 
 ## Running
 
+Create `.venv` with `uv` (include `--all-extras` so `webhub` can run all discovered apps such as `atelier`, `gobo-and-gel`, and `hearth` in the same environment):
+
 ```bash
-python hub.py
+uv sync --all-extras
+uv run python hub.py
 # Or on a custom port:
-PORT=8080 python hub.py
+PORT=8080 uv run python hub.py
 ```
